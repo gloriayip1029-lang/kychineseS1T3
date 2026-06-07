@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>即堂互動測驗 - 文學打怪 RPG</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap');
+        
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            user-select: none;
+            background-color: #111827;
+            color: #fff;
+            overflow: hidden; /* 防止白板上下滑動 */
+        }
+
+        /* 動畫特效 */
+        @keyframes shake {
+            0% { transform: translate(1px, 1px) rotate(0deg); }
+            10% { transform: translate(-1px, -2px) rotate(-1deg); }
+            20% { transform: translate(-3px, 0px) rotate(1deg); }
+            30% { transform: translate(3px, 2px) rotate(0deg); }
+            40% { transform: translate(1px, -1px) rotate(1deg); }
+            50% { transform: translate(-1px, 2px) rotate(-1deg); }
+            60% { transform: translate(-3px, 1px) rotate(0deg); }
+            70% { transform: translate(3px, 1px) rotate(-1deg); }
+            80% { transform: translate(-1px, -1px) rotate(1deg); }
+            90% { transform: translate(1px, 2px) rotate(0deg); }
+            100% { transform: translate(1px, -2px) rotate(-1deg); }
+        }
+        .anim-shake { animation: shake 0.5s; }
+
+        @keyframes attack-lunge {
+            0% { transform: translateX(0) scale(1); }
+            50% { transform: translateX(50px) scale(1.1); }
+            100% { transform: translateX(0) scale(1); }
+        }
+        .anim-attack { animation: attack-lunge 0.3s ease-in-out; }
+
+        @keyframes float-up {
+            0% { opacity: 1; transform: translateY(0) scale(1); }
+            100% { opacity: 0; transform: translateY(-50px) scale(1.5); }
+        }
+        .floating-text {
+            position: absolute;
+            animation: float-up 1s ease-out forwards;
+            font-weight: bold;
+            text-shadow: 2px 2px 4px #000;
+            pointer-events: none;
+            z-index: 50;
+        }
+
+        @keyframes monster-idle {
+            0% { transform: translateY(0px); }
+            50% { transform: translateY(-10px); }
+            100% { transform: translateY(0px); }
+        }
+        .anim-idle { animation: monster-idle 3s infinite ease-in-out; }
+
+        /* 自定義滾動條 */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #1f2937; }
+        ::-webkit-scrollbar-thumb { background: #4b5563; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #6b7280; }
+
+        .option-btn {
+            transition: all 0.2s;
+        }
+        .option-btn.selected {
+            background-color: #3b82f6; /* Tailwind blue-500 */
+            border-color: #60a5fa;
+            transform: scale(1.02);
+            box-shadow: 0 0 15px rgba(59, 130, 246, 0.5);
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col items-center justify-center bg-gray-900 bg-[url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0IiBoZWlnaHQ9IjQiPjxyZWN0IHdpZHRoPSI0IiBoZWlnaHQ9IjQiIGZpbGw9IiMxMTE4MjciPjwvcmVjdD48cmVjdCB3aWR0aD0iMSIgaGVpZ2h0PSIxIiBmaWxsPSIjMWYzMjQ3Ij48L3JlY3Q+PC9zdmc+')]">
+
+    <!-- 全螢幕按鈕 -->
+    <button id="fullscreen-btn" onclick="toggleFullScreen()" class="absolute top-4 right-4 z-50 bg-gray-800 hover:bg-gray-700 text-white p-3 rounded-full shadow-lg border border-gray-600">
+        <i class="fas fa-expand text-xl"></i>
+    </button>
+
+    <!-- 1. 開始畫面 -->
+    <div id="screen-start" class="flex flex-col items-center justify-center w-full h-full p-8 text-center absolute inset-0 z-40 bg-gray-900 bg-opacity-95">
+        <h1 class="text-6xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-400 via-pink-500 to-red-500 mb-8 drop-shadow-lg">
+            語文除魔戰紀 RPG
+        </h1>
+        <div class="bg-gray-800 p-8 rounded-2xl border-2 border-purple-500 max-w-2xl shadow-[0_0_30px_rgba(168,85,247,0.4)] text-left">
+            <h2 class="text-3xl font-bold text-yellow-400 mb-4 border-b border-gray-600 pb-2"><i class="fas fa-scroll mr-2"></i>遊戲說明</h2>
+            <ul class="text-xl space-y-4 text-gray-200">
+                <li><i class="fas fa-book-open text-blue-400 w-8"></i> 範圍：中一文學常識、詞解及成語（共 60 題）。</li>
+                <li><i class="fas fa-check-circle text-green-400 w-8"></i> <span class="text-green-400 font-bold">答對題目：</span> 對怪獸造成傷害！</li>
+                <li><i class="fas fa-times-circle text-red-400 w-8"></i> <span class="text-red-400 font-bold">答錯題目：</span> 玩家扣減 HP。</li>
+                <li><i class="fas fa-fire text-orange-400 w-8"></i> <span class="text-orange-400 font-bold">連續答對 3 題：</span> 觸發 Combo，回復玩家 HP 並提升攻擊力！</li>
+                <li><i class="fas fa-ghost text-purple-400 w-8"></i> 每 5 題會出現一隻新怪獸，努力擊敗牠們吧！</li>
+            </ul>
+        </div>
+        <button onclick="startGame()" class="mt-10 px-12 py-5 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 text-white text-3xl font-bold rounded-full shadow-[0_0_20px_rgba(59,130,246,0.5)] transform transition hover:scale-110 active:scale-95 border-4 border-blue-300">
+            <i class="fas fa-play mr-2"></i> 開始戰鬥
+        </button>
+    </div>
+
+    <!-- 2. 遊戲主畫面 -->
+    <div id="screen-game" class="hidden flex-col w-full h-full max-w-6xl mx-auto p-4 relative">
+        <!-- 頂部資訊列 -->
+        <div class="flex justify-between items-center bg-gray-800 p-4 rounded-xl border border-gray-700 shadow-lg mb-4">
+            <div class="text-2xl font-bold text-yellow-400">
+                <i class="fas fa-trophy mr-2"></i>分數: <span id="ui-score">0</span>
+            </div>
+            <div class="text-2xl font-bold text-orange-500">
+                <i class="fas fa-fire mr-2"></i>Combo: <span id="ui-combo">0</span>
+            </div>
+            <div class="text-2xl font-bold text-purple-400">
+                <i class="fas fa-skull mr-2"></i>擊敗怪獸: <span id="ui-kills">0</span>
+            </div>
+            <div class="text-xl font-bold text-gray-400">
+                題目進度: <span id="ui-progress">1/60</span>
+            </div>
+        </div>
+
+        <!-- 戰鬥區域 (玩家 vs 怪獸) -->
+        <div class="flex-1 flex justify-between items-center px-10 relative">
+            <!-- 玩家區域 -->
+            <div id="player-sprite" class="flex flex-col items-center z-10">
+                <div class="text-lg font-bold text-blue-300 mb-1">玩家 (中一勇者)</div>
+                <div class="w-48 h-6 bg-gray-700 rounded-full border-2 border-gray-900 overflow-hidden mb-2 relative">
+                    <div id="player-hp-bar" class="h-full bg-green-500 transition-all duration-300" style="width: 100%;"></div>
+                    <div class="absolute inset-0 flex items-center justify-center text-xs font-bold text-white text-shadow"><span id="player-hp-text">100 / 100</span></div>
+                </div>
+                <!-- 玩家圖像 (SVG 騎士) -->
+                <svg width="120" height="120" viewBox="0 0 100 100" class="drop-shadow-[0_0_15px_rgba(59,130,246,0.6)]">
+                    <path d="M50 10 L65 30 L80 30 L80 60 L65 80 L50 90 L35 80 L20 60 L20 30 L35 30 Z" fill="#3b82f6" stroke="#fff" stroke-width="2"/>
+                    <rect x="40" y="40" width="20" height="10" fill="#1e3a8a"/>
+                    <path d="M50 90 L50 100 L45 100 L45 90 Z" fill="#9ca3af"/>
+                    <path d="M55 90 L55 100 L60 100 L60 90 Z" fill="#9ca3af"/>
+                    <!-- 劍 -->
+                    <path d="M80 50 L95 20 L100 25 L85 55 Z" fill="#e5e7eb" stroke="#9ca3af" stroke-width="1"/>
+                    <circle cx="82" cy="52" r="4" fill="#fbbf24"/>
+                </svg>
+            </div>
+
+            <!-- VS 文字 -->
+            <div class="text-5xl font-black text-red-500 italic opacity-50 absolute left-1/2 top-1/2 transform -translate-x-1/2 -translate-y-1/2 pointer-events-none">
+                VS
+            </div>
+
+            <!-- 怪獸區域 -->
+            <div id="monster-sprite" class="flex flex-col items-center anim-idle z-10 relative">
+                <div id="monster-name" class="text-lg font-bold text-red-400 mb-1">暗黑詞彙怪</div>
+                <div class="w-48 h-6 bg-gray-700 rounded-full border-2 border-gray-900 overflow-hidden mb-2 relative">
+                    <div id="monster-hp-bar" class="h-full bg-red-500 transition-all duration-300" style="width: 100%;"></div>
+                    <div class="absolute inset-0 flex items-center justify-center text-xs font-bold text-white text-shadow"><span id="monster-hp-text">100 / 100</span></div>
+                </div>
+                <!-- 怪獸圖像將由 JS 動態生成 -->
+                <div id="monster-svg-container" class="drop-shadow-[0_0_20px_rgba(239,68,68,0.6)]"></div>
+            </div>
+        </div>
+
+        <!-- 題目與作答區 -->
+        <div class="bg-gray-800 rounded-2xl border border-gray-600 shadow-2xl p-6 mt-4 flex flex-col h-2/5 min-h-[350px]">
+            <!-- 題目類型標籤 -->
+            <div class="mb-2">
+                <span id="ui-question-type" class="px-3 py-1 bg-purple-600 text-white text-sm font-bold rounded-full border border-purple-400">文學常識</span>
+            </div>
+            <!-- 題目文字 -->
+            <div id="ui-question-text" class="text-2xl md:text-3xl font-bold mb-6 text-gray-100 flex-grow content-center">
+                載入題目中...
+            </div>
+            <!-- 選項區 -->
+            <div id="ui-options" class="grid grid-cols-2 gap-4 mb-4">
+                <!-- 按鈕由 JS 生成 -->
+            </div>
+            <!-- 提交按鈕 -->
+            <div class="mt-2">
+                <button id="btn-submit" onclick="submitAnswer()" disabled class="w-full py-4 bg-gray-600 text-gray-300 text-2xl font-bold rounded-xl cursor-not-allowed transition-colors border-2 border-gray-500">
+                    確定
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. 答題回饋覆蓋層 (Modal) -->
+    <div id="screen-feedback" class="hidden absolute inset-0 z-50 flex items-center justify-center bg-black bg-opacity-80 backdrop-blur-sm">
+        <div id="feedback-box" class="bg-gray-800 p-8 rounded-2xl border-4 max-w-3xl w-11/12 shadow-2xl text-center transform transition-transform scale-95">
+            <h2 id="feedback-title" class="text-5xl font-black mb-6">答對了！</h2>
+            <div id="feedback-correct-ans" class="text-2xl text-green-400 font-bold mb-4 hidden">正確答案是：<span id="feedback-ans-text"></span></div>
+            <div id="feedback-explanation" class="text-xl text-gray-300 text-left bg-gray-900 p-6 rounded-lg border border-gray-700 mb-8 leading-relaxed">
+                解說內容...
+            </div>
+            <button onclick="nextQuestion()" class="px-10 py-4 bg-blue-600 hover:bg-blue-500 text-white text-2xl font-bold rounded-xl shadow-lg border border-blue-400 transition-colors w-full md:w-auto">
+                關閉並前往下一題 <i class="fas fa-arrow-right ml-2"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- 4. 結算畫面 -->
+    <div id="screen-result" class="hidden flex-col items-center justify-center w-full h-full absolute inset-0 z-50 bg-gray-900 bg-[url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4IiBoZWlnaHQ9IjgiPjxyZWN0IHdpZHRoPSI4IiBoZWlnaHQ9IjgiIGZpbGw9IiMxMTE4MjciPjwvcmVjdD48Y2lyY2xlIGN4PSI0IiBjeT0iNCIgcj0iMSIgZmlsbD0iIzM3NDE1MSI+PC9jaXJjbGU+PC9zdmc+')]">
+        <h1 id="result-title" class="text-6xl font-black text-yellow-400 mb-2 drop-shadow-[0_0_15px_rgba(250,204,21,0.5)]">戰鬥結算</h1>
+        <h2 id="result-subtitle" class="text-2xl text-gray-300 mb-8">您已完成所有題目！</h2>
+        
+        <div class="bg-gray-800 p-8 rounded-2xl border border-gray-600 shadow-2xl min-w-[400px]">
+            <div class="flex justify-between items-center mb-6 text-3xl">
+                <span class="text-gray-400">總分數：</span>
+                <span id="res-score" class="font-bold text-yellow-400 text-5xl">0</span>
+            </div>
+            <hr class="border-gray-700 mb-6">
+            <div class="flex justify-between items-center mb-4 text-2xl">
+                <span class="text-gray-400">答對題數：</span>
+                <span id="res-correct" class="font-bold text-green-400">0 / 60</span>
+            </div>
+            <div class="flex justify-between items-center mb-4 text-2xl">
+                <span class="text-gray-400">擊敗怪獸：</span>
+                <span id="res-kills" class="font-bold text-purple-400">0</span>
+            </div>
+            <div class="flex justify-between items-center text-2xl">
+                <span class="text-gray-400">剩餘 HP：</span>
+                <span id="res-hp" class="font-bold text-red-400">0</span>
+            </div>
+        </div>
+
+        <button onclick="location.reload()" class="mt-12 px-10 py-4 bg-green-600 hover:bg-green-500 text-white text-2xl font-bold rounded-full shadow-lg border-2 border-green-400 transition transform hover:scale-105">
+            <i class="fas fa-redo mr-2"></i> 重新挑戰
+        </button>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- JavaScript 邏輯與題庫 -->
+    <!-- ========================================== -->
+    <script>
+        // --- 題庫資料 (共 70 題) ---
+        // 類別：literature (文學常識 20題), vocab (詞解 20題), idiom (成語 30題)
+        const allQuestions = [
+            // --- 文學常識 (20題) 根據工作紙及教材 ---
+            { type: "文學常識", q: "古體詩又名「古詩」或「古風」，早在___時期已經出現。", o: ["先秦", "漢代", "唐代", "宋代"], a: 0, e: "古體詩早在先秦時期已經出現，其句數和字數均不拘。" },
+            { type: "文學常識", q: "近體詩又名「今體詩」或「格律詩」，出現在___代。", o: ["漢", "魏晉", "唐", "宋"], a: 2, e: "近體詩出現在唐代，分為絕詩和律詩，格律嚴謹。" },
+            { type: "文學常識", q: "新詩出現於哪個時期？", o: ["先秦", "唐代", "五四運動", "南北朝"], a: 2, e: "新詩（現代詩/白話詩）出現於民國時期的五四運動之後。" },
+            { type: "文學常識", q: "下列哪一項是古體詩的特點？", o: ["格律嚴謹", "句數、字數不拘", "必須用白話文", "必須四句或八句"], a: 1, e: "古體詩在句數、字數和押韻上都相對自由，不拘一格。" },
+            { type: "文學常識", q: "近體詩中，規定為四句的是___，規定為八句的是___。", o: ["律詩、絕詩", "絕詩、古詩", "絕詩、律詩", "古詩、新詩"], a: 2, e: "絕詩是四句，律詩是八句。" },
+            { type: "文學常識", q: "律詩的押韻句必定會在以下哪些句數出現？", o: ["第一、三、五、七句", "第一、二、四、六、八句", "第二、四、六、八句", "第一、二、三、四句"], a: 2, e: "律詩必須在雙數句（二、四、六、八句）押平聲韻，第一句可押可不押。" },
+            { type: "文學常識", q: "李白，字太白，號___。", o: ["香山居士", "青蓮居士", "六一居士", "東坡居士"], a: 1, e: "李白號青蓮居士，白居易號香山居士，歐陽修號六一居士，蘇軾號東坡居士。" },
+            { type: "文學常識", q: "李白曾經獲賀知章稱為「天上謫仙人」，後世稱他為「___」。", o: ["詩聖", "詩鬼", "詩仙", "詩佛"], a: 2, e: "李白被稱為「詩仙」，杜甫為「詩聖」，王維為「詩佛」，李賀為「詩鬼」。" },
+            { type: "文學常識", q: "王勃的詩歌、散文都十分出眾，與楊烱、盧照鄰、駱賓王合稱「___」。", o: ["初唐四傑", "唐宋八大家", "建安七子", "竹林七賢"], a: 0, e: "王勃、楊烱、盧照鄰、駱賓王合稱「初唐四傑」。" },
+            { type: "文學常識", q: "議論文的基本結構包括引論、___和總結。", o: ["論點", "論據", "論證", "本論"], a: 3, e: "議論文的結構主要分為：引論（提出問題）、本論（分析問題）、總結（解決問題）。" },
+            { type: "文學常識", q: "在議論文中，作者提出的看法和主張稱為「___」。", o: ["論據", "論點", "論證", "引論"], a: 1, e: "論點是作者的核心看法，論據是用來支持論點的事實或道理。" },
+            { type: "文學常識", q: "用來印證論點的事實和理由稱為「___」。", o: ["論據", "論點", "論證", "總結"], a: 0, e: "論據分為事實論據（例子、數據）和道理論據（名言、科學原理）。" },
+            { type: "文學常識", q: "在文章開首先解釋題目中關鍵字眼的含義，這種寫作手法稱為___。", o: ["破題法", "解題法", "引用引入", "開門見山"], a: 1, e: "解題法是指解釋題目字眼；破題法則是一開首即點明文章論點。" },
+            { type: "文學常識", q: "作者在議論文開首即點明論點，這種手法稱為___。", o: ["破題法", "解題法", "引用引入", "反問引入"], a: 0, e: "破題法能讓讀者迅速掌握文章的核心主張。" },
+            { type: "文學常識", q: "《黃鶴樓送孟浩然之廣陵》中，「惟見長江天際流」運用了___的手法，把不捨之情化為江水。", o: ["直接抒情", "借景抒情", "借事抒情", "托物言志"], a: 1, e: "表面寫江水，實際藉着滔滔不絕的江水表達綿延不斷的離愁別緒，是借景抒情。" },
+            { type: "文學常識", q: "「孤帆遠影碧空盡」中，以「孤帆」代替友人所乘的船，運用了___修辭手法。", o: ["比喻", "擬人", "借代", "誇張"], a: 2, e: "以事物的特徵（帆）來代替事物本身（船），屬於借代手法。" },
+            { type: "文學常識", q: "《送杜少府之任蜀州》是一首___。", o: ["五言絕詩", "七言絕詩", "五言律詩", "七言律詩"], a: 2, e: "全詩共八句，每句五字，且頷聯、頸聯對仗，是典型的五言律詩。" },
+            { type: "文學常識", q: "新詩在形式上相對___，沒有嚴格的字數和句數限制。", o: ["嚴謹", "對稱", "自由", "刻板"], a: 2, e: "新詩打破了近體詩的格律限制，形式自由，語言以白話文為主。" },
+            { type: "文學常識", q: "詩句中上下兩句句式、字數、詞性、平仄相對稱的句子，稱為___。", o: ["押韻", "對仗", "比喻", "排比"], a: 1, e: "對仗（對偶）是近體詩律詩中頷聯（3,4句）和頸聯（5,6句）必須遵守的規則。" },
+            { type: "文學常識", q: "詩句最後一個字的韻母相同，稱為押韻，押韻的字亦稱為「___」。", o: ["字眼", "詩眼", "韻腳", "平仄"], a: 2, e: "押韻的字通常在句末，故稱為「韻腳」。" },
+
+            // --- 詞解 (20題) 根據教材文言詞彙 ---
+            { type: "詞彙解釋", q: "《黃鶴樓送孟浩然之廣陵》中，「之」廣陵的意思是：", o: ["的", "往、去", "代名詞，他", "語氣詞"], a: 1, e: "「之」在此作動詞用，意思是前往、到……去。" },
+            { type: "詞彙解釋", q: "「故人西辭黃鶴樓」中，「故人」是指：", o: ["已故的人", "故事裡的人", "老朋友", "敵人"], a: 2, e: "「故人」意指老朋友，詩中特指孟浩然。" },
+            { type: "詞彙解釋", q: "「唯見長江天際流」中，「唯見」的意思是：", o: ["看不見", "只見", "看見", "希望看見"], a: 1, e: "「唯」有只、獨的意思，「唯見」即只看見。" },
+            { type: "詞彙解釋", q: "「天際」的意思是：", o: ["天氣", "天上", "天神", "天邊"], a: 3, e: "「際」有邊緣、交界之意，「天際」指天邊。" },
+            { type: "詞彙解釋", q: "《送杜少府之任蜀州》中，「城闕輔三秦」的「城闕」是指：", o: ["城牆與護城河", "城樓，借指京城長安", "城市的缺口", "荒廢的城市"], a: 1, e: "城闕原指城門上的瞭望台，此處借代指京城長安。" },
+            { type: "詞彙解釋", q: "「輔」三秦的意思是：", o: ["輔助", "教導", "護衞", "攻擊"], a: 2, e: "「輔」有護衞、拱衛的意思，指三秦之地護衞着長安。" },
+            { type: "詞彙解釋", q: "「風煙望五津」中，「五津」是指：", o: ["五個人的名字", "五種氣候", "五個渡口", "五座山峰"], a: 2, e: "「津」是渡口的意思，「五津」指蜀州長江沿岸的五個著名渡口。" },
+            { type: "詞彙解釋", q: "「同是宦遊人」中，「宦遊人」的意思是：", o: ["遊山玩水的人", "出外做官的人", "四處流浪的人", "太監"], a: 1, e: "「宦」指做官，「宦遊人」指離開家鄉出外做官的人。" },
+            { type: "詞彙解釋", q: "「海內存知己」中，「海內」是指：", o: ["大海之中", "海外", "四海之內（全國）", "海邊"], a: 2, e: "古人認為中國四周被海環繞，故以「海內」代指全中國境內。" },
+            { type: "詞彙解釋", q: "「天涯若比鄰」中，「比鄰」的意思是：", o: ["比較鄰居", "近鄰", "遠親", "陌生人"], a: 1, e: "「比」有靠近、挨著的意思，「比鄰」即相近的鄰居。" },
+            { type: "詞彙解釋", q: "「天涯若比鄰」中，「天涯」是指：", o: ["天上的神仙", "極遠的地方（天邊）", "懸崖", "天氣"], a: 1, e: "「涯」是邊際，天涯指天的邊緣，形容極其遙遠的地方。" },
+            { type: "詞彙解釋", q: "「無為在歧路」中，「無為」的意思是：", o: ["沒有作為", "順其自然", "不要", "無能"], a: 2, e: "在此處是勸勉語氣，「無為」即「不要」。" },
+            { type: "詞彙解釋", q: "「歧路」的意思是：", o: ["平坦的路", "山路", "岔路，借指分手的地方", "死路"], a: 2, e: "「歧」是岔開，歧路指岔路，詩中指與友人分別的路口。" },
+            { type: "詞彙解釋", q: "「兒女共沾巾」中，「沾巾」的意思是：", o: ["洗毛巾", "淚水沾濕手巾", "擦汗", "下雨淋濕"], a: 1, e: "「沾」是弄濕，沾巾形容因悲傷流淚而弄濕了手巾。" },
+            { type: "詞彙解釋", q: "《行行重行行》中，「相去萬餘里」的「去」意思是：", o: ["前往", "離開", "距離", "過去"], a: 2, e: "「去」在文言文常解作距離，「相去」即相距。" },
+            { type: "詞彙解釋", q: "「各在天一涯」中，「涯」的意思是：", o: ["水邊/邊際", "山峰", "天空", "雲彩"], a: 0, e: "涯指邊際，天一涯即天的一方。" },
+            { type: "詞彙解釋", q: "「會面安可知」中，「安」的意思是：", o: ["安全", "安定", "怎麼/哪裡", "安排"], a: 2, e: "「安」是疑問詞，解作怎麼、哪裡。「安可知」即怎麼能知道。" },
+            { type: "詞彙解釋", q: "「浮雲蔽白日」中，「蔽」的意思是：", o: ["破爛", "遮蔽", "保護", "看見"], a: 1, e: "蔽是遮擋、遮蔽的意思。" },
+            { type: "詞彙解釋", q: "「遊子不顧返」中，「顧」的意思是：", o: ["照顧", "回頭看/想念", "顧客", "堅固"], a: 1, e: "顧有回頭、顧念之意，不顧返即不念及歸家。" },
+            { type: "詞彙解釋", q: "「歲月忽已晚」中，「晚」的意思除了指時間晚，還暗示：", o: ["晚上", "遲到", "年華老去", "晚餐"], a: 2, e: "歲月忽已晚，比喻時光流逝，人已漸漸衰老。" },
+
+            // --- 成語填充 (20題) 根據指定考試範圍 ---
+            { type: "成語填充", q: "這個計畫雖然好，但在目前缺乏資金的情況下，恐怕沒有___。", o: ["用武之地", "大顯身手", "紙上談兵", "徒勞無功"], a: 0, e: "用武之地：比喻可以施展才能或發揮作用的地方或機會。" },
+            { type: "成語填充", q: "這家博物館的展品___，從古代文物到現代科技應有盡有。", o: ["千篇一律", "包羅萬象", "掛一漏萬", "井底之蛙"], a: 1, e: "包羅萬象：內容豐富，應有盡有。" },
+            { type: "成語填充", q: "那些貪官污吏四處搜刮___，實在是罪大惡極。", o: ["山珍海味", "粗茶淡飯", "民脂民膏", "錦衣玉食"], a: 2, e: "民脂民膏：比喻人民用血汗換來的財富。" },
+            { type: "成語填充", q: "他的鋼琴技巧在同年紀的學生中可說是___，令人讚賞。", o: ["出類拔萃", "濫竽充數", "平庸之輩", "碌碌無為"], a: 0, e: "出類拔萃：形容才能特出，超越眾人。" },
+            { type: "成語填充", q: "雖然他年紀輕輕，但處事___，深得上司的信任。", o: ["輕舉妄動", "老成持重", "毛手毛腳", "草率行事"], a: 1, e: "老成持重：形容人辦事老練穩重，不輕舉妄動。" },
+            { type: "成語填充", q: "在這片森林裡迷路時，幸好有這位___的嚮導帶領我們走出去。", o: ["初生之犢", "老馬識途", "盲人瞎馬", "亡羊補牢"], a: 1, e: "老馬識途：比喻有經驗的人對情況熟悉，能起引導作用。" },
+            { type: "成語填充", q: "他被當眾揭穿謊言後___，竟然對著大家破口大罵。", o: ["喜笑顏開", "心平氣和", "老羞成怒", "從容不迫"], a: 2, e: "老羞成怒：因羞愧到了極點而發怒。" },
+            { type: "成語填充", q: "這次災區的慘狀，是我親自___，絕非道聽塗說。", o: ["道聽塗說", "捕風捉影", "無中生有", "耳聞目睹"], a: 3, e: "耳聞目睹：親耳聽到，親眼看見。" },
+            { type: "成語填充", q: "生長在音樂世家，他在父母的___下，從小就對音樂充滿興趣。", o: ["耳濡目染", "充耳不聞", "視而不見", "孤陋寡聞"], a: 0, e: "耳濡目染：經常聽到、看到，不知不覺中受到影響。" },
+            { type: "成語填充", q: "因為有父親在背後撐腰，他才敢這樣___地欺負同學。", o: ["提心吊膽", "驚慌失措", "有恃無恐", "畏首畏尾"], a: 2, e: "有恃無恐：因為有所倚仗而毫不害怕。" },
+            { type: "成語填充", q: "颱風季節快到了，我們應該先準備好沙包和乾糧，以求___。", o: ["臨渴掘井", "有備無患", "亡羊補牢", "束手無策"], a: 1, e: "有備無患：事先有準備，就可以避免禍患。" },
+            { type: "成語填充", q: "社會在不斷進步，我們不能___，必須勇於創新。", o: ["標新立異", "推陳出新", "因循守舊", "獨樹一幟"], a: 2, e: "因循守舊：沿襲舊法，不思變革。" },
+            { type: "成語填充", q: "雖然網絡上有不良資訊，但我們不能___，完全禁止學生使用互聯網。", o: ["因噎廢食", "迎難而上", "知難而退", "百折不撓"], a: 0, e: "因噎廢食：比喻因為偶然受到挫折，就停止應該做的事。" },
+            { type: "成語填充", q: "這部期待已久的電影終於上映了，許多影迷都爭相買票，希望能___。", o: ["視而不見", "先睹為快", "過目即忘", "走馬看花"], a: 1, e: "先睹為快：以能先看到為快樂。形容盼望殷切。" },
+            { type: "成語填充", q: "一個優秀的企業應該___，而不是只提拔自己的親戚朋友。", o: ["任人唯親", "妒賢嫉能", "任人唯賢", "黨同伐異"], a: 2, e: "任人唯賢：只任用有德有才的人。" },
+            { type: "成語填充", q: "他因為平時不夠努力，這次期末考試不幸___，心情十分低落。", o: ["金榜題名", "名落孫山", "獨佔鰲頭", "名列前茅"], a: 1, e: "名落孫山：指考試落榜。" },
+            { type: "成語填充", q: "雙方在會議上___，誰也不肯退讓，導致談判陷入僵局。", o: ["異口同聲", "眾口一詞", "各執一詞", "人云亦云"], a: 2, e: "各執一詞：各人堅持自己的說法。" },
+            { type: "成語填充", q: "考試期間請保持安靜，嚴禁與同學___。", o: ["大聲疾呼", "交頭接耳", "高談闊論", "侃侃而談"], a: 1, e: "交頭接耳：靠著頭，貼著耳朵低聲說話。形容私下密談。" },
+            { type: "成語填充", q: "街頭那個___的乞丐，在寒風中瑟瑟發抖，看起來十分可憐。", o: ["衣冠楚楚", "錦衣玉食", "衣衫襤褸", "光鮮亮麗"], a: 2, e: "衣衫襤褸：衣服破破爛爛。" },
+            { type: "成語填充", q: "這位作家早年寫出許多名作，但近年來的作品卻平平無奇，似乎已經___了。", o: ["文思泉湧", "妙筆生花", "行雲流水", "江郎才盡"], a: 3, e: "江郎才盡：比喻文思減退，才情枯竭。" }
+        ];
+
+        // 隨機打亂陣列順序的函數 (Fisher-Yates)
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+        }
+
+        // 打亂題庫 (可選：如果想順序出題可註解此行，但遊戲通常隨機比較好玩)
+        // 為了確保學生完整體驗三種題型，我們先不打亂整體，只打亂每個類型內部，然後交替，或直接打亂。
+        shuffleArray(allQuestions); 
+
+        // --- 怪獸設計 (SVG字串)，共5款，透過顏色變換可產生無限款 ---
+        const monsterTemplates = [
+            // 史萊姆
+            `<path d="M50 20 C20 20 10 70 10 90 L90 90 C90 70 80 20 50 20 Z" fill="COLOR" opacity="0.9"/>
+             <circle cx="35" cy="60" r="8" fill="#fff"/><circle cx="35" cy="60" r="3" fill="#000"/>
+             <circle cx="65" cy="60" r="8" fill="#fff"/><circle cx="65" cy="60" r="3" fill="#000"/>
+             <path d="M40 75 Q50 85 60 75" stroke="#fff" stroke-width="3" fill="none"/>`,
+            // 蝙蝠怪
+            `<path d="M50 40 L10 10 L30 50 L10 60 L40 70 L50 90 L60 70 L90 60 L70 50 L90 10 Z" fill="COLOR"/>
+             <polygon points="40,30 45,15 50,30" fill="COLOR"/>
+             <polygon points="60,30 55,15 50,30" fill="COLOR"/>
+             <circle cx="40" cy="55" r="5" fill="#ff0"/><circle cx="60" cy="55" r="5" fill="#ff0"/>
+             <path d="M45 70 L50 75 L55 70" stroke="#fff" stroke-width="2" fill="none"/>`,
+            // 幽靈
+            `<path d="M20 90 Q30 80 40 90 Q50 80 60 90 Q70 80 80 90 L80 40 C80 10 20 10 20 40 Z" fill="COLOR"/>
+             <circle cx="35" cy="40" r="6" fill="#000"/><circle cx="65" cy="40" r="6" fill="#000"/>
+             <ellipse cx="50" cy="60" rx="8" ry="12" fill="#000"/>`,
+            // 獨眼怪
+            `<circle cx="50" cy="50" r="40" fill="COLOR"/>
+             <path d="M10 50 Q50 10 90 50 Q50 90 10 50 Z" fill="#fff"/>
+             <circle cx="50" cy="50" r="15" fill="#8b5cf6"/>
+             <circle cx="50" cy="50" r="6" fill="#000"/>
+             <path d="M30 80 Q50 95 70 80" stroke="#000" stroke-width="4" fill="none"/>
+             <polygon points="50,10 40,-10 60,-10" fill="COLOR"/>`,
+            // 惡魔骷髏
+            `<path d="M30 20 L70 20 L80 50 L70 80 L60 80 L60 90 L40 90 L40 80 L30 80 L20 50 Z" fill="COLOR"/>
+             <rect x="35" y="40" width="10" height="10" fill="#000"/>
+             <rect x="55" y="40" width="10" height="10" fill="#000"/>
+             <path d="M40 70 L60 70" stroke="#000" stroke-width="4"/>
+             <path d="M45 65 L45 75 M55 65 L55 75" stroke="#000" stroke-width="2"/>
+             <path d="M30 20 L10 0 M70 20 L90 0" stroke="COLOR" stroke-width="6"/>`
+        ];
+        const monsterColors = ["#ef4444", "#8b5cf6", "#10b981", "#f59e0b", "#ec4899", "#3b82f6", "#14b8a6", "#f43f5e"];
+        const monsterNames = ["暴躁史萊姆", "暗影吸血蝠", "哀怨遊魂", "深淵監視者", "白骨戰將", "地獄犬", "邪惡法師", "混沌元素"];
+
+        // --- 遊戲狀態 ---
+        let currentQuestionIndex = 0;
+        let score = 0;
+        let combo = 0;
+        let kills = 0;
+        let playerHP = 100;
+        let playerMaxHP = 100;
+        let monsterHP = 100;
+        let monsterMaxHP = 100;
+        let selectedOptionIndex = -1;
+        let audioCtx = null;
+
+        // --- DOM 元素 ---
+        const screenStart = document.getElementById('screen-start');
+        const screenGame = document.getElementById('screen-game');
+        const screenResult = document.getElementById('screen-result');
+        const screenFeedback = document.getElementById('screen-feedback');
+        
+        const uiScore = document.getElementById('ui-score');
+        const uiCombo = document.getElementById('ui-combo');
+        const uiKills = document.getElementById('ui-kills');
+        const uiProgress = document.getElementById('ui-progress');
+        const playerHpBar = document.getElementById('player-hp-bar');
+        const playerHpText = document.getElementById('player-hp-text');
+        const monsterHpBar = document.getElementById('monster-hp-bar');
+        const monsterHpText = document.getElementById('monster-hp-text');
+        const monsterNameEl = document.getElementById('monster-name');
+        const monsterSvgContainer = document.getElementById('monster-svg-container');
+        
+        const uiQuestionType = document.getElementById('ui-question-type');
+        const uiQuestionText = document.getElementById('ui-question-text');
+        const uiOptions = document.getElementById('ui-options');
+        const btnSubmit = document.getElementById('btn-submit');
+
+        const playerSprite = document.getElementById('player-sprite');
+        const monsterSprite = document.getElementById('monster-sprite');
+
+        // --- 音效合成器 (Web Audio API) ---
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+        }
+
+        function playTone(freq, type, duration, vol=0.1) {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            
+            gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+            
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        function soundCorrect() {
+            initAudio();
+            playTone(523.25, 'sine', 0.1, 0.2); // C5
+            setTimeout(() => playTone(659.25, 'sine', 0.2, 0.2), 100); // E5
+            setTimeout(() => playTone(783.99, 'sine', 0.3, 0.2), 200); // G5
+        }
+
+        function soundWrong() {
+            initAudio();
+            playTone(300, 'sawtooth', 0.3, 0.2);
+            setTimeout(() => playTone(250, 'sawtooth', 0.4, 0.2), 150);
+        }
+
+        function soundAttack() {
+            initAudio();
+            // 白噪音模擬打擊聲
+            const bufferSize = audioCtx.sampleRate * 0.1; 
+            const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+            const data = buffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) {
+                data[i] = Math.random() * 2 - 1;
+            }
+            const noise = audioCtx.createBufferSource();
+            noise.buffer = buffer;
+            const gain = audioCtx.createGain();
+            gain.gain.setValueAtTime(0.3, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+            noise.connect(gain);
+            gain.connect(audioCtx.destination);
+            noise.start();
+        }
+
+        function soundVictory() {
+            initAudio();
+            const notes = [440, 554.37, 659.25, 880]; // A major arpeggio
+            notes.forEach((freq, i) => {
+                setTimeout(() => playTone(freq, 'square', 0.3, 0.15), i * 150);
+            });
+        }
+
+        // --- 全螢幕控制 ---
+        function toggleFullScreen() {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(err => {
+                    console.log(`Error attempting to enable fullscreen: ${err.message}`);
+                });
+            } else {
+                if (document.exitFullscreen) {
+                    document.exitFullscreen();
+                }
+            }
+        }
+
+        // --- 遊戲流程 ---
+        function startGame() {
+            initAudio(); // 必須在用戶交互時初始化
+            screenStart.classList.add('hidden');
+            screenGame.classList.remove('hidden');
+            screenGame.classList.add('flex');
+            
+            // 初始化數據
+            currentQuestionIndex = 0;
+            score = 0;
+            combo = 0;
+            kills = 0;
+            playerHP = playerMaxHP = 100;
+            
+            updateStats();
+            spawnMonster();
+            loadQuestion();
+        }
+
+        function spawnMonster() {
+            monsterHP = monsterMaxHP = 100;
+            // 根據進度選擇怪獸外觀
+            const templateIdx = Math.floor(currentQuestionIndex / 5) % monsterTemplates.length;
+            const colorIdx = Math.floor(currentQuestionIndex / 3) % monsterColors.length;
+            const nameIdx = Math.floor(Math.random() * monsterNames.length);
+            
+            let svgStr = `<svg width="150" height="150" viewBox="0 0 100 100">${monsterTemplates[templateIdx]}</svg>`;
+            svgStr = svgStr.replace(/COLOR/g, monsterColors[colorIdx]);
+            
+            monsterSvgContainer.innerHTML = svgStr;
+            monsterNameEl.textContent = `Lv.${Math.floor(currentQuestionIndex/5)+1} ${monsterNames[nameIdx]}`;
+            updateStats();
+        }
+
+        function updateStats() {
+            uiScore.textContent = score;
+            uiCombo.textContent = combo;
+            uiKills.textContent = kills;
+            uiProgress.textContent = `${currentQuestionIndex + 1}/${allQuestions.length}`;
+            
+            // 更新血條
+            playerHpBar.style.width = `${Math.max(0, (playerHP / playerMaxHP) * 100)}%`;
+            playerHpText.textContent = `${playerHP} / ${playerMaxHP}`;
+            if(playerHP <= 20) playerHpBar.className = "h-full bg-red-600 transition-all duration-300";
+            else playerHpBar.className = "h-full bg-green-500 transition-all duration-300";
+
+            monsterHpBar.style.width = `${Math.max(0, (monsterHP / monsterMaxHP) * 100)}%`;
+            monsterHpText.textContent = `${monsterHP} / ${monsterMaxHP}`;
+        }
+
+        function loadQuestion() {
+            if (currentQuestionIndex >= allQuestions.length) {
+                gameOver(true);
+                return;
+            }
+
+            const qData = allQuestions[currentQuestionIndex];
+            uiQuestionType.textContent = qData.type;
+            
+            // 設定標籤顏色
+            if(qData.type === '文學常識') uiQuestionType.className = "px-3 py-1 bg-purple-600 text-white text-sm font-bold rounded-full border border-purple-400";
+            else if(qData.type === '詞彙解釋') uiQuestionType.className = "px-3 py-1 bg-blue-600 text-white text-sm font-bold rounded-full border border-blue-400";
+            else uiQuestionType.className = "px-3 py-1 bg-green-600 text-white text-sm font-bold rounded-full border border-green-400";
+
+            uiQuestionText.innerHTML = qData.q.replace(/___/g, '<span class="text-yellow-300 border-b-2 border-yellow-300 px-2">______</span>');
+            
+            uiOptions.innerHTML = '';
+            selectedOptionIndex = -1;
+            btnSubmit.disabled = true;
+            btnSubmit.textContent = "確定";
+            btnSubmit.className = "w-full py-4 bg-gray-600 text-gray-300 text-2xl font-bold rounded-xl cursor-not-allowed border-2 border-gray-500";
+
+            qData.o.forEach((opt, idx) => {
+                const btn = document.createElement('button');
+                btn.className = "option-btn bg-gray-700 hover:bg-gray-600 border-2 border-gray-500 text-white text-lg md:text-xl font-bold p-4 rounded-xl text-left flex items-center";
+                btn.innerHTML = `<span class="bg-gray-800 border border-gray-500 text-gray-300 rounded-full w-8 h-8 flex items-center justify-center mr-3 flex-shrink-0">${String.fromCharCode(65+idx)}</span> ${opt}`;
+                btn.onclick = () => selectOption(idx, btn);
+                uiOptions.appendChild(btn);
+            });
+            
+            updateStats();
+        }
+
+        function selectOption(idx, btn) {
+            selectedOptionIndex = idx;
+            // 移除所有選中狀態
+            const btns = uiOptions.querySelectorAll('button');
+            btns.forEach(b => {
+                b.classList.remove('selected');
+                b.querySelector('span').classList.remove('bg-blue-500', 'text-white', 'border-blue-400');
+            });
+            // 添加選中狀態
+            btn.classList.add('selected');
+            btn.querySelector('span').classList.add('bg-blue-500', 'text-white', 'border-blue-400');
+            
+            // 啟用提交按鈕
+            btnSubmit.disabled = false;
+            btnSubmit.textContent = "確定";
+            btnSubmit.className = "w-full py-4 bg-yellow-500 hover:bg-yellow-400 text-gray-900 text-2xl font-black rounded-xl cursor-pointer transition-colors border-4 border-yellow-400 shadow-[0_0_20px_rgba(234,179,8,0.5)] transform hover:-translate-y-1";
+        }
+
+        function showFloatingText(text, colorClass, parentEl) {
+            const el = document.createElement('div');
+            el.className = `floating-text text-2xl ${colorClass}`;
+            el.textContent = text;
+            parentEl.appendChild(el);
+            setTimeout(() => el.remove(), 1000);
+        }
+
+        function submitAnswer() {
+            if (selectedOptionIndex === -1) return;
+            
+            const qData = allQuestions[currentQuestionIndex];
+            const isCorrect = (selectedOptionIndex === qData.a);
+            
+            // 禁用按鈕防止連點
+            btnSubmit.disabled = true;
+            const btns = uiOptions.querySelectorAll('button');
+            btns.forEach(b => b.disabled = true);
+
+            if (isCorrect) {
+                // 答對邏輯
+                soundCorrect();
+                combo++;
+                score += 10 * (1 + Math.floor(combo/3)*0.5); // Combo 分數加成
+                
+                let damage = 20;
+                let isCrit = false;
+                
+                if (combo >= 3) {
+                    // Combo 獎勵
+                    damage = 35;
+                    isCrit = true;
+                    playerHP = Math.min(playerMaxHP, playerHP + 10);
+                    showFloatingText("HP +10", "text-green-400", playerSprite);
+                    showFloatingText("Combo Attack!", "text-orange-400", monsterSprite);
+                }
+                
+                monsterHP -= damage;
+                
+                // 動畫與文字
+                playerSprite.classList.add('anim-attack');
+                setTimeout(() => playerSprite.classList.remove('anim-attack'), 300);
+                setTimeout(() => {
+                    soundAttack();
+                    monsterSprite.classList.add('anim-shake');
+                    showFloatingText(`-${damage}`, isCrit ? "text-yellow-300 text-4xl" : "text-white", monsterSprite);
+                    setTimeout(() => monsterSprite.classList.remove('anim-shake'), 500);
+                    updateStats();
+                    
+                    if (monsterHP <= 0) {
+                        kills++;
+                        showFloatingText("擊殺！", "text-red-500 text-3xl", monsterSprite);
+                    }
+                    
+                    // 顯示答對回饋 (短暫)
+                    showFeedback(true, qData);
+                }, 150);
+
+            } else {
+                // 答錯邏輯
+                soundWrong();
+                combo = 0;
+                playerHP -= 15;
+                
+                playerSprite.classList.add('anim-shake');
+                showFloatingText("-15", "text-red-500", playerSprite);
+                setTimeout(() => playerSprite.classList.remove('anim-shake'), 500);
+                updateStats();
+                
+                // 顯示答錯回饋 (需手動關閉)
+                setTimeout(() => {
+                    if (playerHP <= 0) {
+                        gameOver(false);
+                    } else {
+                        showFeedback(false, qData);
+                    }
+                }, 500);
+            }
+        }
+
+        function showFeedback(isCorrect, qData) {
+            screenFeedback.classList.remove('hidden');
+            const title = document.getElementById('feedback-title');
+            const box = document.getElementById('feedback-box');
+            const correctAns = document.getElementById('feedback-correct-ans');
+            const ansText = document.getElementById('feedback-ans-text');
+            const explanation = document.getElementById('feedback-explanation');
+            
+            // 顯示該題的解說內容
+            explanation.innerHTML = `<span class="font-bold text-yellow-400">【解說】</span><br>${qData.e}`;
+            
+            if (isCorrect) {
+                title.textContent = "答對了！斬擊成功！";
+                title.className = "text-5xl font-black mb-6 text-green-400";
+                box.className = "bg-gray-800 p-8 rounded-2xl border-4 border-green-500 max-w-3xl w-11/12 shadow-[0_0_30px_rgba(34,197,94,0.3)] text-center transform transition-transform scale-100";
+                correctAns.classList.add('hidden');
+            } else {
+                title.textContent = "答錯了！遭受反擊！";
+                title.className = "text-5xl font-black mb-6 text-red-500";
+                box.className = "bg-gray-800 p-8 rounded-2xl border-4 border-red-500 max-w-3xl w-11/12 shadow-[0_0_30px_rgba(239,68,68,0.3)] text-center transform transition-transform scale-100";
+                correctAns.classList.remove('hidden');
+                ansText.textContent = qData.o[qData.a]; // 顯示正確答案
+            }
+        }
+
+        function nextQuestion() {
+            screenFeedback.classList.add('hidden');
+            
+            if (monsterHP <= 0) {
+                spawnMonster();
+            }
+            
+            currentQuestionIndex++;
+            loadQuestion();
+        }
+
+        function gameOver(isWin) {
+            screenGame.classList.add('hidden');
+            screenGame.classList.remove('flex');
+            screenResult.classList.remove('hidden');
+            screenResult.classList.add('flex');
+            
+            document.getElementById('res-score').textContent = Math.floor(score);
+            document.getElementById('res-correct').textContent = `${isWin ? allQuestions.length : currentQuestionIndex} / ${allQuestions.length}`;
+            document.getElementById('res-kills').textContent = kills;
+            document.getElementById('res-hp').textContent = playerHP > 0 ? playerHP : 0;
+            
+            const title = document.getElementById('result-title');
+            const subtitle = document.getElementById('result-subtitle');
+            
+            if (isWin) {
+                soundVictory();
+                title.textContent = "遊戲通關！";
+                title.className = "text-6xl font-black text-yellow-400 mb-2 drop-shadow-[0_0_15px_rgba(250,204,21,0.8)]";
+                subtitle.textContent = "你已經成功消滅所有語文怪獸！";
+            } else {
+                title.textContent = "勇者倒下...";
+                title.className = "text-6xl font-black text-red-500 mb-2 drop-shadow-[0_0_15px_rgba(239,68,68,0.8)]";
+                subtitle.textContent = "血量歸零，請重新挑戰增進語文能力吧！";
+            }
+        }
+
+    </script>
+</body>
+</html>
